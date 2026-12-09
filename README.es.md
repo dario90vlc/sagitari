@@ -19,6 +19,8 @@
 
 **Lenguaje natural dentro. Trabajo real fuera.** — SAGITARI usa tu terminal, tus archivos y tu navegador para terminar el trabajo, mientras la configuración, las claves, las conversaciones y la memoria se quedan en tu carpeta de datos. Su **memoria** es una ficha de hechos que **apruebas**, corriges y puedes vaciar.
 
+> **Adaptación Linux local en curso:** la versión publicada sigue siendo para Windows. La adaptación y cada comprobación de este equipo se registran en [`docs/linux-port.md`](docs/linux-port.md). Hasta completar la prueba visible de la app, esto no constituye soporte Linux ni una distribución lista para otras personas.
+
 </div>
 
 ---

@@ -263,17 +263,17 @@ function resolveCommand(command, args, opts = {}) {
     throw new Error('No encuentro Node.js en este equipo. Instálalo (nodejs.org) o apunta el comando a un ejecutable concreto.');
   }
 
-  if (needsShell(cmd) || ES_GESTOR.test(cmd)) {
-    /* `npx`/`npm` son guiones que interpreta Node: sin Node.js el único resultado
-       posible es un «no se reconoce como un comando» de cmd.exe que el usuario no
-       puede arreglar sin saber qué falta. Se dice antes y con el arreglo. */
-    if (ES_GESTOR.test(cmd) && !hayNodeEnPath(opts)) {
-      throw new Error(
-        '«' +
-          cmd +
-          '» necesita Node.js instalado en este equipo (la app no incluye npm). Instala Node.js desde nodejs.org y vuelve a probar; si el servidor es un archivo .js local, pon el COMANDO como «node» y su ruta en los argumentos.',
-      );
-    }
+  /* Los gestores necesitan Node en todos los sistemas; en Linux/macOS son
+     ejecutables directos y solo los `.cmd` de Windows pasan por cmd.exe. */
+  if (ES_GESTOR.test(cmd) && !hayNodeEnPath(opts)) {
+    throw new Error(
+      '«' +
+        cmd +
+        '» necesita Node.js instalado en este equipo (la app no incluye npm). Instala Node.js desde nodejs.org y vuelve a probar; si el servidor es un archivo .js local, pon el COMANDO como «node» y su ruta en los argumentos.',
+    );
+  }
+
+  if (process.platform === 'win32' && (needsShell(cmd) || ES_GESTOR.test(cmd))) {
     const com = process.env.ComSpec || 'cmd.exe';
     // `verbatim` es imprescindible: si Node vuelve a citar por su cuenta, escapa las
     // comillas internas con \" y cmd.exe no entiende ese escape, así que un argumento

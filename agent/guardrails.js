@@ -142,12 +142,12 @@ const TOOLS_ESCRITURA = new Set(['write_file', 'edit_file', 'apply_patch']);
    se puede resolver (sin espacio de trabajo, sin home para `~`, sin camino real), se
    pregunta: el fallo conservador es preguntar, no escribir a ciegas. */
 
-/** Normaliza una ruta para compararla (barras '/', sin barra final, minúsculas). */
+/** Normaliza una ruta por plataforma (barras '/', sin barra final; Windows ignora caja). */
 function normalizarRuta(p) {
-  return String(p == null ? '' : p)
+  const normal = String(p == null ? '' : p)
     .replace(/\\/g, '/')
-    .replace(/\/+$/, '')
-    .toLowerCase();
+    .replace(/\/+$/, '');
+  return process.platform === 'win32' ? normal.toLowerCase() : normal;
 }
 
 /* Camino REAL de una ruta (resuelve junctions y enlaces). Se delega en el de
@@ -164,9 +164,10 @@ function caminoReal(p) {
 function dentroDelEspacio(workspace, abs) {
   const w = String(workspace || '');
   if (!w) return false;
-  const raiz = normalizarRuta(path.resolve(w));
-  const a = normalizarRuta(abs);
-  if (!(a === raiz || a.startsWith(raiz + '/'))) return false;
+  const raizAbs = path.resolve(w);
+  const raiz = normalizarRuta(raizAbs);
+  const relativo = path.relative(raizAbs, String(abs || ''));
+  if (!(relativo === '' || (relativo !== '..' && !relativo.startsWith('..' + path.sep) && !path.isAbsolute(relativo)))) return false;
   /* v5.0.2: el texto no basta. Un junction DENTRO del espacio de trabajo que apunte
      fuera tiene ruta «de dentro» y archivo real «de fuera», así que abarataría una
      escritura que cae fuera —exactamente lo que el ajuste NO promete—. Igual que hace

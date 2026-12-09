@@ -158,9 +158,11 @@ test('updater: una descarga cortada no deja un instalador a medias', async () =>
 });
 
 test('updater: cada modo guarda el binario donde toca', () => {
-  eq(updater.hostKind({ isPackaged: false }), 'dev');
-  eq(updater.hostKind({ isPackaged: true, env: {} }), 'nsis');
-  eq(updater.hostKind({ isPackaged: true, env: { PORTABLE_EXECUTABLE_DIR: 'C:/apps' } }), 'portable');
+  eq(updater.hostKind({ isPackaged: false, platform: 'win32' }), 'dev');
+  eq(updater.hostKind({ isPackaged: true, env: {}, platform: 'win32' }), 'nsis');
+  eq(updater.hostKind({ isPackaged: true, env: { PORTABLE_EXECUTABLE_DIR: 'C:/apps' }, platform: 'win32' }), 'portable');
+  eq(updater.hostKind({ isPackaged: true, env: {}, platform: 'linux' }), 'linux');
+  eq(updater.assetFor('linux', { setup: { name: 'SAGITARI-Setup.exe' } }), null, 'Linux no descarga un instalador Windows');
   const t = updater.downloadTarget({ kind: 'nsis', assetName: 'SAGITARI-Setup-2.3.0.exe' });
   ok(t.path.includes('sagitari-update'), 'los instaladores van a su carpeta temporal');
   const p = updater.downloadTarget({

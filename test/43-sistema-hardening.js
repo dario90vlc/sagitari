@@ -255,6 +255,16 @@ test('workspace-ruta: un alias de una carpeta del sistema no puede colarse', () 
     ok(validarWorkspaceRuta(tmpDir('sagi-ws-'), 'D:\\datos').ok, 'una carpeta normal sí vale');
   } else {
     ok(validarWorkspaceRuta(tmpDir('sagi-ws-'), 'D:/datos').ok, 'una carpeta normal sí vale');
+    eq(validarWorkspaceRuta('/etc', '/tmp/config').ok, false, 'Linux rechaza una carpeta de sistema');
+    eq(validarWorkspaceRuta('/etc/sagitari-no-crear', '/tmp/config').ok, false, 'Linux rechaza también su interior');
+    const base = tmpDir('sagi-ws-alias-');
+    const alias = path.join(base, 'sistema');
+    try {
+      fs.symlinkSync('/etc', alias, 'dir');
+      eq(validarWorkspaceRuta(path.join(alias, 'sagitari'), '/tmp/config').ok, false, 'Linux resuelve el enlace simbólico a /etc');
+    } finally {
+      fs.rmSync(base, { recursive: true, force: true });
+    }
   }
 });
 

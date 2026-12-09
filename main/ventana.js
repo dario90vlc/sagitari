@@ -74,6 +74,7 @@ function crearVentana({ HIDDEN, DEV, INDEX_HTML, getAgent, getConfig, saveConfig
 
   function createChatWindow() {
     const g = geometria();
+    const icon = path.join(__dirname, '..', 'renderer', 'assets', process.platform === 'linux' ? 'sagitari-mark.png' : 'sagitari.ico');
     win = new BrowserWindow({
       width: g.width,
       height: g.height,
@@ -95,7 +96,7 @@ function crearVentana({ HIDDEN, DEV, INDEX_HTML, getAgent, getConfig, saveConfig
         sandbox: true, // el preload solo usa contextBridge + ipcRenderer
         spellcheck: false,
       },
-      icon: path.join(__dirname, '..', 'renderer', 'assets', 'sagitari.ico'),
+      icon,
       show: !HIDDEN,
     });
     /* Icono de la ventana (barra de tareas). Ya viaja en las opciones de arriba, pero en

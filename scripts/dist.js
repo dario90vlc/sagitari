@@ -13,9 +13,11 @@
    aquí no se daba el paso. Ahora los dos caminos son el mismo.
 
    Uso:
-     npm run dist                    → Setup + portable, yml completo y verificado
-     npm run dist:installer          → solo el Setup
-     npm run dist:portable           → solo el portable
+     npm run dist                    → Windows: Setup + portable; Linux: AppImage
+     npm run dist:installer          → solo el Setup (Windows)
+     npm run dist:portable           → solo el portable (Windows)
+     npm run dist:appimage           → solo AppImage (Linux)
+     npm run dist:deb                → solo .deb (Linux)
      npm run dist -- --publish never → los argumentos ajenos van a electron-builder
    ============================================================================ */
 
@@ -45,8 +47,18 @@ function correr(etiqueta, args) {
  * `--installer` / `--portable` son nuestras; el resto (`--publish never`, que usa
  * el CI) se reenvía tal cual, sin colarse en los objetivos.
  */
-function objetivos(args) {
+function objetivos(args, platform = process.platform) {
   const lista = Array.isArray(args) ? args : [];
+  if (platform === 'linux') {
+    if (lista.includes('--installer') || lista.includes('--portable')) {
+      return { targets: [], extra: [], error: 'NSIS y portable son destinos de Windows; en Linux usa --appimage o --deb.' };
+    }
+    const appimage = lista.includes('--appimage');
+    const deb = lista.includes('--deb');
+    const targets = appimage || deb ? [...(appimage ? ['AppImage'] : []), ...(deb ? ['deb'] : [])] : ['AppImage'];
+    const extra = lista.filter((a) => !['--appimage', '--deb'].includes(a));
+    return { targets, extra };
+  }
   const soloInstaller = lista.includes('--installer');
   const soloPortable = lista.includes('--portable');
   const targets = soloInstaller ? ['nsis'] : soloPortable ? ['portable'] : ['nsis', 'portable'];
@@ -74,25 +86,36 @@ function limpiarViejos(dir, version) {
 }
 
 function resumen() {
-  const exes = fs
+  const artifacts = fs
     .readdirSync(DIST)
-    .filter((f) => /^SAGITARI-.*\.exe$/i.test(f))
+    .filter((f) => (process.platform === 'linux' ? /^SAGITARI.*\.(AppImage|deb)$/i.test(f) : /^SAGITARI-.*\.exe$/i.test(f)))
     .sort();
-  console.log('\n=== listo ===');
-  for (const f of exes) {
+  console.log('\n=== artefactos generados localmente ===');
+  for (const f of artifacts) {
     const mb = (fs.statSync(path.join(DIST, f)).size / (1024 * 1024)).toFixed(1);
     console.log('  ' + f.padEnd(34) + mb + ' MB');
   }
-  console.log('\nPublicar: `npm run release` — crea el tag v' + VERSION + ' y el CI compila, instala y publica.');
+  if (process.platform === 'win32') console.log('\nPublicar: `npm run release` — crea el tag v' + VERSION + ' y el CI compila, instala y publica.');
 }
 
 function main() {
   if (!fs.existsSync(CLI_BUILDER)) salir('falta electron-builder en node_modules: ejecuta `npm ci` antes de construir');
-  const { targets, extra } = objetivos(process.argv.slice(2));
+  if (!['win32', 'linux'].includes(process.platform)) salir('este script solo prepara paquetes Windows y Linux.');
+  const { targets, extra, error } = objetivos(process.argv.slice(2));
+  if (error) salir(error);
+  if (process.platform === 'linux' && (process.argv.includes('--installer') || process.argv.includes('--portable'))) salir('NSIS y portable son destinos de Windows; en Linux usa --appimage o --deb.');
   console.log('SAGITARI ' + VERSION + ' → ' + targets.join(' + '));
-  for (const f of limpiarViejos(DIST, VERSION)) console.log('  fuera de dist/ (de otra versión): ' + f);
+  if (process.platform === 'win32') {
+    for (const f of limpiarViejos(DIST, VERSION)) console.log('  fuera de dist/ (de otra versión): ' + f);
+  }
 
-  correr('electron-builder', [CLI_BUILDER, '--win', ...targets, ...extra]);
+  const targetFlag = process.platform === 'linux' ? '--linux' : '--win';
+  correr('electron-builder', [CLI_BUILDER, targetFlag, ...targets, ...extra]);
+  if (process.platform === 'linux') {
+    resumen();
+    console.log('\nConstrucción local Linux: las actualizaciones automáticas no están habilitadas.');
+    return;
+  }
   // El yml: primero se completa con TODOS los binarios, después se comprueba que
   // la firma publicada es la del binario. Mismo lector que la app (main/updater.js).
   correr('latest.yml (completar)', [path.join(__dirname, 'latest-yml.js'), 'dist']);

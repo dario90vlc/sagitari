@@ -1,6 +1,7 @@
 {
   "name": "sagitari",
   "productName": "SAGITARI",
+  "desktopName": "SAGITARI",
   "version": "5.3.0",
   "description": "SAGITARI — agente de IA con control total del PC: chat, navegador y automatización del sistema",
   "main": "main/main.js",
@@ -23,6 +24,8 @@
     "dist": "node scripts/dist.js",
     "dist:installer": "node scripts/dist.js --installer",
     "dist:portable": "node scripts/dist.js --portable",
+    "dist:appimage": "node scripts/dist.js --appimage",
+    "dist:deb": "node scripts/dist.js --deb",
     "release": "node scripts/release.js",
     "limpia": "node scripts/limpia.js",
     "cobertura": "c8 --reporter=text-summary --reporter=json-summary node test/run.js && c8 --reporter=text-summary --reporter=json-summary --clean=false node test/renderer/run.js"
@@ -77,6 +80,14 @@
     },
     "portable": {
       "artifactName": "SAGITARI-Portable-${version}.${ext}"
+    },
+    "linux": {
+      "target": ["AppImage", "deb"],
+      "icon": "renderer/assets/sagitari-mark.png",
+      "syncDesktopName": true,
+      "category": "Utility",
+      "synopsis": "Agente de IA de escritorio",
+      "description": "Adaptación experimental local de SAGITARI para Linux"
     }
   }
 }

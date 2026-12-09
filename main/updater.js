@@ -66,6 +66,7 @@ function pickAssets(release) {
 /** Url desde la que se descarga el binario que corresponde a este modo de ejecución. */
 function assetFor(kind, assets) {
   if (!assets) return null;
+  if (kind === 'linux') return null;
   const a = kind === 'portable' ? assets.portable || assets.setup : assets.setup || assets.portable;
   return a || null;
 }
@@ -656,8 +657,9 @@ function pendingFor(pending, currentVersion) {
 /* ---------- modo de ejecución ---------- */
 
 /** Cómo está corriendo la app: instalada, portable o desde el código. */
-function hostKind({ isPackaged, env = process.env } = {}) {
+function hostKind({ isPackaged, env = process.env, platform = process.platform } = {}) {
   if (!isPackaged) return 'dev';
+  if (platform === 'linux') return 'linux';
   return env.PORTABLE_EXECUTABLE_DIR ? 'portable' : 'nsis';
 }
 

@@ -19,6 +19,8 @@
 
 **Natural language in. Real work out.** — SAGITARI uses your terminal, your files, and your browser to finish the job, while config, keys, conversations and memory stay in your data folder. Its **memory** is a card file of facts **you approve**, correct and can empty.
 
+> **Local Linux adaptation in progress:** published releases remain Windows-only. Changes and checks on this machine are tracked in [`docs/linux-port.md`](docs/linux-port.md). Until the app passes a visible local run, this is not Linux support or a distribution for other users.
+
 </div>
 
 ---

@@ -31,34 +31,45 @@ const { tipoDeImagen, decodeOut, openUrlAllowed } = require('./exec-util');
    «de dentro». Por eso, cuando la comparación barata dice «fuera», se compara el
    camino REAL (realpath, como ipc-chat.js con los adjuntos) y, si no se puede
    resolver, se BLOQUEA: la duda nunca se convierte en permiso. */
+const RUTA_WIN_RX = /^(?:[a-z]:[\\/]|\\\\)/i;
+const RUTA_SISTEMA_WIN_RX = /^[a-z]:[\\/](?:windows|program files(?: \(x86\))?|programdata)(?:[\\/]|$)/i;
+const moduloRuta = (p) => (RUTA_WIN_RX.test(String(p || '')) ? path.win32 : path);
+const rutaClave = (p) => {
+  const mod = moduloRuta(p);
+  const norm = mod.normalize(String(p || ''));
+  return mod === path.win32 ? norm.toLowerCase() : norm;
+};
 const DATOS_DIR = (() => {
   try {
-    return path.win32.normalize(dataDir().toLowerCase());
+    return rutaClave(dataDir());
   } catch {
     return null;
   }
 })();
 function rutaResuelta(p) {
   try {
-    return path.win32.normalize(path.win32.resolve(String(p || '')));
+    const mod = moduloRuta(p);
+    return mod.normalize(mod.resolve(String(p || '')));
   } catch {
     return String(p || '');
   }
 }
 function dentroDe(file, dir) {
   if (!file || !dir) return false;
-  const r = path.win32.relative(dir, file);
-  return r === '' || (!r.startsWith('..') && !path.win32.isAbsolute(r));
+  const mod = moduloRuta(dir);
+  const r = mod.relative(dir, file);
+  return r === '' || (r !== '..' && !r.startsWith('..' + mod.sep) && !mod.isAbsolute(r));
 }
 /* Camino real de una ruta, con caché: realpath es una llamada al sistema y esto corre
    en cada lectura/escritura del agente. Se paga UNA vez por ruta distinta. Si el
    archivo aún no existe (write_file a algo nuevo) se resuelve el ancestro que SÍ
    existe y se reengancha el resto — que es exactamente donde puede haber el junction.
    Devuelve null si no se pudo resolver nada (quien pregunta bloquea). */
-const REALES = new Map(); // ruta normalizada en minúsculas -> camino real (o null)
+const REALES = new Map(); // ruta normalizada por plataforma -> camino real (o null)
 const MAX_REALES = 4096; // tope del caché: una sesión larga no lo hace crecer sin freno
 function caminoReal(norm) {
-  const clave = norm.toLowerCase();
+  const mod = moduloRuta(norm);
+  const clave = rutaClave(norm);
   if (REALES.has(clave)) return REALES.get(clave);
   let real = null;
   let actual = norm;
@@ -66,13 +77,13 @@ function caminoReal(norm) {
   for (let i = 0; i < 64; i++) {
     // 64 saltos: Windows no admite cadenas de enlaces más largas, así que esto no cuelga
     try {
-      const r = path.win32.normalize(fs.realpathSync(actual));
-      real = cola.length ? path.win32.join(r, ...cola.reverse()) : r;
+      const r = mod.normalize(fs.realpathSync(actual));
+      real = cola.length ? mod.join(r, ...cola.slice().reverse()) : r;
       break;
     } catch {
-      const padre = path.win32.dirname(actual);
+      const padre = mod.dirname(actual);
       if (padre === actual) break; // raíz de la unidad: no hay nada más que resolver
-      cola.push(path.win32.basename(actual));
+      cola.push(mod.basename(actual));
       actual = padre;
     }
   }
@@ -84,23 +95,34 @@ function caminoReal(norm) {
 function enDatosApp(p) {
   if (!DATOS_DIR) return 'no';
   const norm = rutaResuelta(p);
-  if (dentroDe(norm.toLowerCase(), DATOS_DIR)) return 'si'; // ya cae dentro: sin tocar disco
+  if (dentroDe(rutaClave(norm), DATOS_DIR)) return 'si'; // ya cae dentro: sin tocar disco
   const real = caminoReal(norm);
   if (real === null) return 'duda';
-  return dentroDe(real.toLowerCase(), DATOS_DIR) ? 'si' : 'no';
+  return dentroDe(rutaClave(real), DATOS_DIR) ? 'si' : 'no';
 }
 const MSG_DATOS_LECTURA = 'Error: no puedo leer el directorio de datos de la app (ahí viven tus claves y conversaciones).';
 const MSG_DATOS_ESCRITURA = 'Error: no puedo escribir en el directorio de datos de la app (ahí viven tus claves y conversaciones).';
 const MSG_DATOS_DUDA =
   'Error: no pude comprobar dónde acaba esa ruta (no se puede resolver); una ruta que no se puede verificar no se toca.';
 const SYS_WRITE_RX = /^[a-z]:\\(windows|program files|program files \(x86\)|programdata)([\\/]|$)/i;
+const SYS_WRITE_LINUX = ['/etc', '/usr', '/bin', '/sbin', '/lib', '/lib64', '/boot', '/proc', '/sys', '/dev'];
 function bloqueoLectura(p) {
+  if (process.platform !== 'win32' && RUTA_WIN_RX.test(String(p || ''))) {
+    return RUTA_SISTEMA_WIN_RX.test(String(p))
+      ? 'Error: no puedo leer carpetas del sistema.'
+      : 'Error: esa ruta de Windows no existe en Linux.';
+  }
   const v = enDatosApp(p);
   if (v === 'si') return MSG_DATOS_LECTURA;
   if (v === 'duda') return MSG_DATOS_DUDA;
   return null;
 }
 function bloqueoEscritura(p) {
+  if (process.platform !== 'win32' && RUTA_WIN_RX.test(String(p || ''))) {
+    return RUTA_SISTEMA_WIN_RX.test(String(p))
+      ? 'Error: no puedo escribir en carpetas del sistema.'
+      : 'Error: esa ruta de Windows no existe en Linux.';
+  }
   const v = enDatosApp(p);
   if (v === 'si') return MSG_DATOS_ESCRITURA;
   if (v === 'duda') return MSG_DATOS_DUDA;
@@ -108,8 +130,14 @@ function bloqueoEscritura(p) {
   // cuela igual que uno a los datos de la app si se mira solo la ruta escrita
   const real = caminoReal(rutaResuelta(p));
   const r = rutaResuelta(p);
-  if (SYS_WRITE_RX.test((real || r).toLowerCase())) return 'Error: no puedo escribir en carpetas del sistema.';
-  if (/^[a-z]:[\\/]?$/i.test(r)) return 'Error: no puedo escribir en la raíz de una unidad.';
+  const objetivo = real || r;
+  if (moduloRuta(objetivo) === path.win32) {
+    if (SYS_WRITE_RX.test(objetivo.toLowerCase())) return 'Error: no puedo escribir en carpetas del sistema.';
+    if (/^[a-z]:[\\/]?$/i.test(r)) return 'Error: no puedo escribir en la raíz de una unidad.';
+  } else {
+    if (SYS_WRITE_LINUX.some((root) => dentroDe(objetivo, root))) return 'Error: no puedo escribir en carpetas del sistema.';
+    if (path.parse(r).root === r) return 'Error: no puedo escribir en la raíz del sistema.';
+  }
   return null;
 }
 
@@ -322,17 +350,18 @@ const CHECK_ENTRADAS = [
  * @returns {{tocada: string|null, error: boolean}} la pieza tocada (tal y como llegó) o null.
  */
 function piezaTocadaEsteTurno(ws, piezas, dueno = '') {
-  const raiz = rutaResuelta(ws).toLowerCase();
+  const raiz = rutaClave(rutaResuelta(ws));
   let tocados;
   try {
-    tocados = new Set((cambios.archivosTocados(ws, dueno) || []).map((x) => rutaResuelta(x).toLowerCase()));
+    tocados = new Set((cambios.archivosTocados(ws, dueno) || []).map((x) => rutaClave(rutaResuelta(x))));
   } catch {
     return { tocada: null, error: true };
   }
   for (const pieza of piezas || []) {
     const p = String(pieza || '');
     if (!p) continue;
-    const abs = rutaResuelta(path.win32.isAbsolute(p) ? p : path.win32.join(ws, p)).toLowerCase();
+    const mod = moduloRuta(p);
+    const abs = rutaClave(rutaResuelta(mod.isAbsolute(p) ? p : mod.join(ws, p)));
     if (!dentroDe(abs, raiz)) continue; // de fuera del proyecto: es del equipo
     if (tocados.has(abs)) return { tocada: p, error: false };
   }
@@ -759,6 +788,7 @@ async function executeTool(name, args, ctx) {
   const inWs = (p) => {
     if (!p || p === '.' || p === './') return workspace;
     if (/^~(?=\/|\\|$)/.test(p)) return p.replace(/^~/, home);
+    if (process.platform !== 'win32' && path.win32.isAbsolute(p)) return p;
     return path.isAbsolute(p) ? p : path.join(workspace, p);
   };
   // Las herramientas MCP no están en la tabla nativa: se despachan por prefijo al
@@ -1181,6 +1211,7 @@ async function executeTool(name, args, ctx) {
       return 'OK';
     }
     case 'media_control': {
+      if (process.platform !== 'win32') return 'Error: los controles multimedia globales todavía no están adaptados para este sistema.';
       const vk = MEDIA_KEYS[args.action];
       if (!vk) return 'Acción desconocida';
       await sendVK(vk, ctx.registerKillable);
@@ -1191,6 +1222,9 @@ async function executeTool(name, args, ctx) {
       // rechaza en vez de ejecutar MinimizeAll por defecto (silenciosamente)
       if (args.action !== 'show_desktop' && args.action !== 'minimize_all') {
         return `Error: acción de ventanas no soportada: ${args.action}. Usa minimize_all o show_desktop.`;
+      }
+      if (process.platform !== 'win32') {
+        return 'Error: la gestión global de ventanas aún no está adaptada para este sistema; no se ejecutó ninguna acción.';
       }
       const cmd =
         args.action === 'show_desktop'
