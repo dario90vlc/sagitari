@@ -229,7 +229,7 @@ if (hayJunction) {
    unidad que no existe deja la comparación por texto diciendo «dentro» y el camino real
    sin resolver: antes eso abarataba, ahora pregunta. */
 const LETRA_LIBRE = ['Q', 'R', 'S', 'T', 'U'].find((l) => !fs.existsSync(`${l}:\\`));
-if (LETRA_LIBRE) {
+if (LETRA_LIBRE && process.platform === 'win32') {
   test('una ruta que no se puede resolver NO se abarata', () => {
     const g = new guardrails.Guardrails({ autoEdits: true });
     const ws = `${LETRA_LIBRE}:\\proyecto-inexistente`;

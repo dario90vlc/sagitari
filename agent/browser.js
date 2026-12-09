@@ -72,7 +72,10 @@ function esNuestroPerfil(cmd, profileDir) {
   const suyo = userDataDirDe(cmd);
   if (!suyo || !profileDir) return false;
   try {
-    return path.resolve(suyo).toLowerCase() === path.resolve(String(profileDir)).toLowerCase();
+    const mod = /^[a-z]:[\\/]/i.test(suyo) ? path.win32 : path;
+    const a = mod.resolve(suyo);
+    const b = mod.resolve(String(profileDir));
+    return mod === path.win32 || process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
   } catch {
     return false;
   }
@@ -858,7 +861,24 @@ class Browser {
   // ---------- lifecycle ----------
 
   async _exeDe(want) {
-    const cands =
+    let cands;
+    if (process.platform === 'linux') {
+      cands =
+        want === 'edge'
+          ? ['microsoft-edge-stable', 'microsoft-edge', 'msedge']
+          : ['google-chrome-stable', 'google-chrome', 'chromium', 'chromium-browser'];
+      for (const command of cands) {
+        for (const dir of String(process.env.PATH || '').split(path.delimiter).filter(Boolean)) {
+          const candidate = path.join(dir, command);
+          try {
+            fs.accessSync(candidate, fs.constants.X_OK);
+            return candidate;
+          } catch {}
+        }
+      }
+      return null;
+    }
+    cands =
       want === 'edge'
         ? [
             process.env['ProgramFiles(x86)'] + '\\Microsoft\\Edge\\Application\\msedge.exe',
@@ -951,8 +971,8 @@ class Browser {
       determinar (escáner ausente o fallo): en ese caso nunca se borra el marcador ni se
       mata a ciegas. */
   _pidsHuerfanos() {
-    if (process.platform !== 'win32') return Promise.resolve(null);
     if (!fs.existsSync(this._marcaPath())) return Promise.resolve([]);
+    if (process.platform !== 'win32') return Promise.resolve(null);
     return new Promise((resolve) => {
       let out = '';
       let child;
@@ -984,7 +1004,11 @@ class Browser {
   _lanzarProceso(exe, args) {
     let child;
     try {
-      child = spawn(exe, args, { windowsHide: true, stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
+      child = spawn(exe, args, {
+        windowsHide: true,
+        detached: process.platform === 'linux',
+        stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'],
+      });
     } catch (e) {
       return null;
     }
@@ -1134,6 +1158,16 @@ class Browser {
       try {
         spawn('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
       } catch {}
+    } else if (process.platform === 'linux') {
+      // `_lanzarProceso` crea un grupo propio en Linux; terminar el grupo evita
+      // dejar procesos Chromium descendientes vivos sin tocar otros navegadores.
+      try {
+        process.kill(-pid, 'SIGTERM');
+      } catch {
+        try {
+          process.kill(pid, 'SIGTERM');
+        } catch {}
+      }
     } else {
       try {
         process.kill(pid, 'SIGTERM');

@@ -130,7 +130,7 @@ function registerUpdateIpc(ipcMain, ctx) {
       url: r.url || `https://github.com/${updater.REPO}/releases`,
       publishedAt: r.publishedAt || null,
       notes: r.notes || null,
-      kind: updater.hostKind({ isPackaged: app.isPackaged }),
+      kind: updater.hostKind({ isPackaged: app.isPackaged, platform: process.platform }),
       ready: updateReady
         ? {
             name: updateReady.name,
@@ -147,9 +147,9 @@ function registerUpdateIpc(ipcMain, ctx) {
   ipcMain.handle('update:download', async () => {
     const r = lastUpdate && lastUpdate.available ? lastUpdate : await checkUpdates();
     if (!r.available) return { ok: false, error: 'no hay ninguna actualización disponible' };
-    const kind = updater.hostKind({ isPackaged: app.isPackaged });
+    const kind = updater.hostKind({ isPackaged: app.isPackaged, platform: process.platform });
     const asset = updater.assetFor(kind, r.assets);
-    if (!asset) return { ok: false, error: 'esta release no trae binarios para Windows' };
+    if (!asset) return { ok: false, error: kind === 'linux' ? 'las actualizaciones automáticas de Linux todavía no están disponibles; consulta las instrucciones de esta adaptación' : 'esta release no trae binarios para Windows' };
     const target = updater.downloadTarget({ kind, assetName: asset.name });
     runlog.log({ agent: 'sagitari', event: 'update_download_start', version: r.latest, asset: asset.name });
     try {

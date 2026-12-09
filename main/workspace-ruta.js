@@ -16,10 +16,30 @@
 
 const fs = require('fs');
 const path = require('path');
+const RUTA_WIN_RX = /^(?:[a-z]:[\\/]|\\\\)/i;
+const SISTEMA_LINUX = ['/etc', '/usr', '/bin', '/sbin', '/lib', '/lib64', '/boot', '/proc', '/sys', '/dev'];
+
+function caminoReal(p, mod) {
+  let actual = p;
+  const cola = [];
+  for (let i = 0; i < 64; i++) {
+    try {
+      const real = mod.normalize(fs.realpathSync.native ? fs.realpathSync.native(actual) : fs.realpathSync(actual));
+      return cola.length ? mod.join(real, ...cola.slice().reverse()) : real;
+    } catch {
+      const padre = mod.dirname(actual);
+      if (padre === actual) return null;
+      cola.push(mod.basename(actual));
+      actual = padre;
+    }
+  }
+  return null;
+}
 
 function validarWorkspaceRuta(dir, configDir) {
   const p = String(dir || '').trim();
-  if (!path.isAbsolute(p)) return { ok: false, error: 'La ruta tiene que ser absoluta' };
+  const mod = RUTA_WIN_RX.test(p) ? path.win32 : path;
+  if (!mod.isAbsolute(p)) return { ok: false, error: 'La ruta tiene que ser absoluta' };
   const sysRx = /^[a-z]:\\(windows|program files|program files \(x86\)|programdata)([\\/]|$)/;
   /* La MISMA comprobación sobre la ruta escrita y sobre la RESUELTA (realpath): antes
      `sysRx` solo miraba el texto, así que `C:\Windows.` (Windows ignora el punto final),
@@ -27,8 +47,18 @@ function validarWorkspaceRuta(dir, configDir) {
      colaban y el espacio de trabajo quedaba en una carpeta del sistema. */
   const guardaSistema = (ruta) => {
     const low = String(ruta).toLowerCase();
-    if (/^[a-z]:[\\/]?$/i.test(low)) return 'La raíz de una unidad no puede ser el espacio de trabajo';
-    if (sysRx.test(low)) return 'Las carpetas del sistema no pueden ser el espacio de trabajo';
+    let esSistema = false;
+    if (mod === path.win32) {
+      if (/^[a-z]:[\\/]?$/i.test(low)) return 'La raíz de una unidad no puede ser el espacio de trabajo';
+      esSistema = sysRx.test(low);
+    } else {
+      if (mod.parse(ruta).root === ruta) return 'La raíz del sistema no puede ser el espacio de trabajo';
+      esSistema = SISTEMA_LINUX.some((root) => {
+        const rel = mod.relative(root, ruta);
+        return rel === '' || (rel !== '..' && !rel.startsWith('..' + mod.sep) && !mod.isAbsolute(rel));
+      });
+    }
+    if (esSistema) return 'Las carpetas del sistema no pueden ser el espacio de trabajo';
     return null;
   };
   /* Windows acepta alias que NO son el nombre canónico: el punto/espacio final
@@ -47,17 +77,20 @@ function validarWorkspaceRuta(dir, configDir) {
     }
     return out;
   };
-  const norm = path.win32.normalize(p);
+  const norm = mod.normalize(p);
   const malNorm = guardaSistema(norm);
   if (malNorm) return { ok: false, error: malNorm };
-  const real = canonico(norm);
+  const realPath = caminoReal(norm, mod);
+  if (!realPath) return { ok: false, error: 'No se pudo resolver la ruta de espacio de trabajo de forma segura' };
+  const real = canonico(realPath);
   const malReal = guardaSistema(real);
   if (malReal) return { ok: false, error: malReal };
   const inDir = (f, d) => {
-    const r = path.relative(d, f);
-    return r === '' || (!r.startsWith('..') && !path.isAbsolute(r));
+    const r = mod.relative(d, f);
+    return r === '' || (r !== '..' && !r.startsWith('..' + mod.sep) && !mod.isAbsolute(r));
   };
-  if (configDir && inDir(real.toLowerCase(), String(configDir).toLowerCase()))
+  const fold = (v) => (mod === path.win32 ? String(v).toLowerCase() : String(v));
+  if (configDir && inDir(fold(real), fold(mod.normalize(String(configDir)))))
     return { ok: false, error: 'El directorio de datos de la app no puede ser el espacio de trabajo' };
   return { ok: true, real };
 }

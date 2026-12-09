@@ -57,11 +57,15 @@ test('release: solo se publica si hay notas de ESTA versión', () => {
 /* ---------- la construcción ---------- */
 
 test('dist: objetivos y argumentos ajenos de electron-builder', () => {
-  eq(objetivos([]).targets.join(','), 'nsis,portable', 'por defecto, instalador y portable');
-  eq(objetivos(['--installer']).targets.join(','), 'nsis', '--installer deja solo el Setup');
-  eq(objetivos(['--portable']).targets.join(','), 'portable', '--portable deja solo el portable');
-  eq(objetivos(['--publish', 'never']).extra.join(' '), '--publish never', 'lo ajeno se reenvía tal cual');
-  eq(objetivos(['--installer', '--publish', 'never']).extra.join(' '), '--publish never', 'y la bandera propia no se cuela en la orden');
+  eq(objetivos([], 'win32').targets.join(','), 'nsis,portable', 'por defecto, instalador y portable');
+  eq(objetivos(['--installer'], 'win32').targets.join(','), 'nsis', '--installer deja solo el Setup');
+  eq(objetivos(['--portable'], 'win32').targets.join(','), 'portable', '--portable deja solo el portable');
+  eq(objetivos(['--publish', 'never'], 'win32').extra.join(' '), '--publish never', 'lo ajeno se reenvía tal cual');
+  eq(objetivos(['--installer', '--publish', 'never'], 'win32').extra.join(' '), '--publish never', 'y la bandera propia no se cuela en la orden');
+  eq(objetivos([], 'linux').targets.join(','), 'AppImage', 'Linux genera AppImage por defecto');
+  eq(objetivos(['--deb'], 'linux').targets.join(','), 'deb', '--deb selecciona paquete Debian');
+  eq(objetivos(['--appimage', '--deb'], 'linux').targets.join(','), 'AppImage,deb', 'se pueden generar ambos formatos');
+  eq(objetivos(['--portable'], 'linux').error.includes('Windows'), true, 'Linux rechaza el destino portable de Windows');
 });
 
 test('dist: los binarios de otra versión no entran en el manifiesto', () => {

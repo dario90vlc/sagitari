@@ -183,13 +183,15 @@ function aAbsoluta(raiz, p) {
     .trim()
     .replace(/^["']|["']$/g, '');
   if (!s) return null;
-  const abs = path.isAbsolute(s) ? path.normalize(s) : path.resolve(raiz || '.', s);
+  const esWin = (v) => /^[a-z]:[\\/]|^\\\\/i.test(String(v || ''));
+  if (esWin(s) && !esWin(raiz)) return null;
+  const mod = esWin(raiz) ? path.win32 : path;
+  const abs = mod.isAbsolute(s) ? mod.normalize(s) : mod.resolve(raiz || '.', s);
   if (!raiz) return abs;
-  const r = path
-    .normalize(raiz)
-    .replace(/[\\/]+$/, '')
-    .toLowerCase();
-  return abs.toLowerCase().startsWith(r) ? abs : null;
+  const root = mod.normalize(raiz);
+  const relative = mod.relative(root, abs);
+  if (relative === '' || (relative !== '..' && !relative.startsWith('..' + mod.sep) && !mod.isAbsolute(relative))) return abs;
+  return null;
 }
 
 /** Clave de comparación de rutas (Windows no distingue mayúsculas). */

@@ -63,5 +63,25 @@ test('sin la variable usa APPDATA/SagitariAI', () => {
   }
 });
 
+test('Linux respeta XDG_CONFIG_HOME', () => {
+  if (process.platform !== 'linux') return;
+  const antesDir = process.env.SAGITARI_DATA_DIR;
+  const antesApp = process.env.APPDATA;
+  const antesXdg = process.env.XDG_CONFIG_HOME;
+  delete process.env.SAGITARI_DATA_DIR;
+  delete process.env.APPDATA;
+  process.env.XDG_CONFIG_HOME = '/tmp/sagitari-xdg-config';
+  try {
+    assertEqual(datadir.dataDir(), '/tmp/sagitari-xdg-config/SagitariAI');
+  } finally {
+    if (antesDir === undefined) delete process.env.SAGITARI_DATA_DIR;
+    else process.env.SAGITARI_DATA_DIR = antesDir;
+    if (antesApp === undefined) delete process.env.APPDATA;
+    else process.env.APPDATA = antesApp;
+    if (antesXdg === undefined) delete process.env.XDG_CONFIG_HOME;
+    else process.env.XDG_CONFIG_HOME = antesXdg;
+  }
+});
+
 console.log(`\n${passed} pasaron, ${failed} fallaron`);
 process.exit(failed ? 1 : 0);

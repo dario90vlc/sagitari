@@ -15,9 +15,10 @@ function crearBandeja({ HEADLESS, showWindow, getWin, app }) {
   function createTray() {
     if (tray || HEADLESS) return;
     try {
-      const ico = path.join(__dirname, '..', 'renderer', 'assets', 'sagitari.ico');
-      if (!fs.existsSync(ico)) return;
-      tray = new Tray(ico);
+      const iconName = process.platform === 'linux' ? 'sagitari-mark.png' : 'sagitari.ico';
+      const icon = path.join(__dirname, '..', 'renderer', 'assets', iconName);
+      if (!fs.existsSync(icon)) return;
+      tray = new Tray(icon);
       tray.setToolTip('SAGITARI — tu asistente');
       tray.setContextMenu(
         Menu.buildFromTemplate([

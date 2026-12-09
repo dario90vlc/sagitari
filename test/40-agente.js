@@ -176,6 +176,7 @@ test('herramientas: las que lanzan un proceso registran su cancelación', () => 
 });
 
 test('updater: informa de la firma digital del binario descargado', async () => {
+  if (process.platform !== 'win32') return; // Authenticode solo existe en Windows
   /* El hash publicado en la release demuestra integridad, no autenticidad: si el
      repo se compromete, el binario y su hash cambian juntos. La firma Authenticode
      es el único anclaje externo, así que el usuario tiene que ver si falta. */
@@ -1913,7 +1914,7 @@ test('proyecto: un error de sintaxis vuelve al modelo en el MISMO paso', async (
 
 test('diagnosticos: lee la salida REAL de cada comprobador', () => {
   const d = require('../agent/diagnosticos');
-  const raiz = path.join('C:', 'proj');
+  const raiz = path.resolve('proj');
 
   // tsc: src/a.ts(12,5): error TS2322: Type 'string' is not assignable to type 'number'.
   const tsc = d.parsear(
@@ -4017,6 +4018,15 @@ test('auditoría: el agente no escribe en el directorio de datos ni en el sistem
   eq(fs.existsSync(fuera), false, 'no debe haber escrito nada');
   const out2 = await executeTool('edit_file', { path: 'C:\\Windows\\Temp\\x.txt', old_string: 'a', new_string: 'b' }, { workspace: dir });
   ok(typeof out2 === 'string' && /sistema/.test(out2), 'edit_file en sistema debe negarse: ' + out2);
+  if (process.platform === 'linux') {
+    const enlace = path.join(dir, 'datos-enlace');
+    fs.symlinkSync(datos, enlace, 'dir');
+    const porEnlace = await executeTool('write_file', { path: path.join(enlace, 'no-escribir.txt'), content: 'x' }, { workspace: dir });
+    ok(typeof porEnlace === 'string' && /datos de la app/.test(porEnlace), 'también bloquea el acceso por symlink: ' + porEnlace);
+    const enSistema = await executeTool('write_file', { path: '/etc/sagitari-adaptation-no-write', content: 'x' }, { workspace: dir });
+    ok(typeof enSistema === 'string' && /carpetas del sistema/.test(enSistema), 'Linux bloquea /etc: ' + enSistema);
+    eq(fs.existsSync('/etc/sagitari-adaptation-no-write'), false, 'no se creó nada en /etc');
+  }
 });
 
 test('auditoría: run_command no se ejecuta fuera del espacio de trabajo', async () => {
